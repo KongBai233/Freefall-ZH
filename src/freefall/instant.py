@@ -49,19 +49,58 @@ MAX_PAGES = 10
 
 # Words that make a phrase a task for the model rather than an instant command.
 _TASKY = re.compile(
-    r"\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if)\b|[,;:!?]", re.I
+    r"\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if)\b|[,;:!?，；：！？]", re.I
+)
+_ZH_TASKY = re.compile(
+    r"(然后|并且|以及|顺便|同时|之后|以后|如果|把|给|向|在|去|搜索|查找|发送|发消息|发给|删除|关闭|访问|打开.+并|并)"
 )
 _ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new)\b", re.I)
 _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
-_POLITE = re.compile(r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+)+", re.I)
+_POLITE = re.compile(
+    r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+|请(?:你)?|帮我|麻烦(?:你)?|能不能|可以(?:帮我)?|小帮手[，,\s]*)+",
+    re.I,
+)
 # For trailing words (also app, folder and key below), match only the last
 # separator and strip the rest. On a miss, \s+ retries at every space in a run.
-_PLEASE_SUFFIX = re.compile(r"\splease[.!]*$", re.I)
+_PLEASE_SUFFIX = re.compile(r"(?:\splease[.!]*$|(?:\s*谢谢|(?<![点翻])\s*一下|\s*吧|\s*呀|\s*哦)[。！!.]*$)", re.I)
 _SCROLL = re.compile(
     r"^scroll\s+(up|down)(?:\s+(?:by\s+)?(\d{1,3})(?:\s+(?:times|notches|steps|lines))?|\s+(a\s+(?:little\s+)?bit|a\s+little|a\s+lot|more))?$",
     re.I,
 )
-_NUM = {"a": 1, "one": 1, "1": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_NUM = {
+    "a": 1,
+    "one": 1,
+    "1": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+    "十": 10,
+}
+_ZH_SCROLL = re.compile(
+    r"^(?:向|往)?(上|下)(?:滚|滚动|滑|滑动|翻动)(?:(一点点|一点|少许|微调|很多|多一点|多些|大幅)|([一二两三四五六七八九十]|\d{1,2})(?:格|次|行|步|下)?)?$"
+)
+_ZH_PAGE_SCROLL = re.compile(
+    r"^(?:(?:向|往)?(上|下)翻|翻到?(上|下))(?:(半)|([一二两三四五]|\d{1,2}))?(?:个)?(?:整)?(?:页|屏)$"
+)
+_ZH_TAB = re.compile(r"^(?:切换?到?|去)?(下|后|上|前)一个?标签页?$")
+_ZH_ZOOM = re.compile(r"^(放大|缩小)(?:页面|网页|视图)?$")
+_ZH_CLICK = re.compile(r"^(?:(双击|点两下)|(右键点击|右键单击|点右键|右击|右键)|(点击|单击|左键点击|点这里|点这儿|点一下))$")
+_ZH_REPEAT = re.compile(
+    r"^(?:(再来一次|继续|继续滚|继续滑|再往下|再往上|再翻一下|再来)|"
+    r"(再多一点|再滚一点|再滑一点|再来一点|多一点))$"
+)
+_ZH_OPEN = re.compile(r"^(?:打开|启动)\s*(.+)$")
 _PAGE_SCROLL = re.compile(
     r"^(?:scroll|go|move)\s+(up|down)\s+(?:by\s+)?"
     r"(?:(half)\s+(?:a\s+|of\s+a\s+)?|(a|one|two|three|four|five|\d{1,2})\s+(?:full\s+|whole\s+|entire\s+)?)"
@@ -81,15 +120,23 @@ _SHORTCUT_PHRASES = {
         r"find|find\s+(?:on|in)\s+(?:this\s+|the\s+)?page|(?:open|show)\s+(?:the\s+)?find(?:\s+bar)?"
         r"|search\s+(?:on\s+)?(?:this|the)\s+page"
         r"|abr[ea]\s+(?:la\s+)?barra\s+de\s+b[uú]squeda|buscar\s+en\s+(?:la|esta)\s+p[aá]gina"
+        r"|查找|页内查找|页面查找|搜索页面|在本页查找|在页面中查找|打开查找栏|打开搜索栏"
     ),
-    "back": r"(?:go\s+)?back|go\s+back\s+a\s+page|(?:ir\s+)?atr[aá]s|vuelve\s+atr[aá]s|volver(?:\s+atr[aá]s)?|regresar",
-    "forward": r"go\s+forward|(?:ir\s+)?adelante|avanzar",  # a bare "forward" could mean an email
+    "back": (
+        r"(?:go\s+)?back|go\s+back\s+a\s+page|(?:ir\s+)?atr[aá]s|vuelve\s+atr[aá]s|volver(?:\s+atr[aá]s)?|regresar"
+        r"|后退|返回|返回上一页|退回"
+    ),
+    "forward": r"go\s+forward|(?:ir\s+)?adelante|avanzar|前进|前进一页",  # a bare "forward" could mean an email
     "reload": (
         r"(?:reload|refresh)(?:\s+(?:the|this)\s+page)?"
         r"|(?:recarga|recargar|actualiza|actualizar)(?:\s+(?:la|esta)\s+p[aá]gina)?"
+        r"|刷新(?:页面|本页|网页)?|重新加载|重新载入|重载页面"
     ),
-    "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a",
-    "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?",
+    "new_tab": (
+        r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a"
+        r"|(?:打开|开个?)?新标签页?|新建标签页?"
+    ),
+    "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?|撤销(?:上一步)?|撤回(?:上一步)?",
 }
 _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SHORTCUT_PHRASES.items()) + ")$", re.I)
 # These keys mean something else outside a browser: cmd+r is Run in Xcode and
@@ -211,8 +258,8 @@ def match(
     request = _POLITE.sub("", text.strip())
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
-    if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):
-        rest = match_open[1]
+    if match_open := (re.fullmatch(r"open\s+(.+)", request, re.I) or _ZH_OPEN.fullmatch(request.rstrip("。！!"))):
+        rest = match_open[1].strip()
         quoted = _quoted(rest)
         if quoted is not None or not any(c.isspace() for c in rest):
             link = instant_link(quoted or rest)
@@ -235,7 +282,7 @@ def match(
                     link = retry
             if link:
                 return Intent("open", text=link)
-    s = request.replace("’", "'").rstrip(" .!").strip()
+    s = request.replace("’", "'").rstrip(" .!。！？").strip()
     if not s:
         return None
     low = s.lower()
@@ -249,7 +296,7 @@ def match(
     rest = (verb_match.group(2) or "").strip()
 
     # Quoted words are text to act on, never a shortcut ("search 'undo'").
-    if not any(q in s for q in "\"'“”‘«»"):
+    if not any(q in s for q in "\"'“”‘«»「」『』"):
         # Dictation and some keyboards send decomposed accents ("atra" plus a
         # combining acute), which the phrases below never match. Normalise
         # only this copy: the text that gets typed must stay as it was sent.
@@ -362,6 +409,71 @@ def match(
         t, dx, dy = last_scroll
         if 0 <= now - t <= REPEAT_WINDOW_S and (dx or dy):
             return Intent("repeat", dx=dx, dy=dy, scale=0.5 if m.group(2) else 1.0)
+
+    # Chinese instant commands (no model call, still gated like every line).
+    if not any(q in s for q in "\"'“”‘«»「」『』"):
+        m = _ZH_SCROLL.match(s)
+        if m:
+            sign = 1 if m.group(1) == "下" else -1
+            notches = DEFAULT_NOTCHES
+            if m.group(2):
+                word = m.group(2)
+                notches = 8 if any(k in word for k in ("很", "多", "大")) else 1
+            elif m.group(3):
+                notches = _NUM.get(m.group(3)) or int(m.group(3))
+                if not 1 <= notches <= MAX_NOTCHES:
+                    return None
+            return Intent("scroll", dy=sign * notches * NOTCH_PX)
+
+        m = _ZH_PAGE_SCROLL.match(s)
+        if m:
+            direction = m.group(1) or m.group(2)
+            sign = 1 if direction == "下" else -1
+            if m.group(3):
+                return Intent("scroll", pages=sign * 0.5)
+            n = _NUM.get(m.group(4)) if m.group(4) in _NUM else (int(m.group(4)) if m.group(4) else 1)
+            if not 1 <= n <= MAX_PAGES:
+                return None
+            return Intent("scroll", pages=float(sign * n))
+
+        m = _ZH_TAB.match(s)
+        if m:
+            keys = ("control", "tab") if m.group(1) in ("下", "后") else ("control", "shift", "tab")
+            return Intent("press", keys=keys)
+
+        m = _ZH_ZOOM.match(s)
+        if m:
+            shortcut = "cmd" if resolve_platform(platform) == "macos" else "control"
+            return Intent("press", keys=(shortcut, "=") if m.group(1) == "放大" else (shortcut, "-"))
+
+        m = _ZH_CLICK.match(s)
+        if m:
+            if m.group(1):
+                return Intent("click", count=2)
+            if m.group(2):
+                return Intent("click", button="right")
+            return Intent("click")
+
+        m = _ZH_REPEAT.match(s)
+        if m and last_scroll is not None and now is not None:
+            t, dx, dy = last_scroll
+            if 0 <= now - t <= REPEAT_WINDOW_S and (dx or dy):
+                return Intent("repeat", dx=dx, dy=dy, scale=0.5 if m.group(2) else 1.0)
+
+        m = _ZH_OPEN.match(s)
+        if m:
+            name = m.group(1).strip()
+            name = re.sub(r"(?:应用|软件|程序|文件夹)$", "", name).strip()
+            if (
+                name
+                and len(name) <= MAX_OPEN_CHARS
+                and len(name.split()) <= 4
+                and _OPEN_NAME.match(name)
+                and not _TASKY.search(name)
+                and not _ZH_TASKY.search(name)
+                and name not in {"查找栏", "搜索栏", "新标签", "新标签页", "标签", "标签页", "窗口", "它", "这个", "那个"}
+            ):
+                return Intent("open", text=name)
     return None
 
 

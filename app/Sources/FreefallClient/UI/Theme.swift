@@ -134,13 +134,24 @@ public enum BuddyState: String, CaseIterable, Sendable {
     public var word: String {
         switch self {
         case .idle: return ""
-        case .listening: return "Listening"
-        case .thinking: return "Thinking"
-        case .working: return "Working"
-        case .waiting: return "Waiting for you"
-        case .paused: return "Paused"
-        case .error: return "Error"
-        case .done: return "Done"
+        case .listening: return "正在听取语音"
+        case .thinking: return "正在规划"
+        case .working: return "正在执行"
+        case .waiting: return "等待确认"
+        case .paused: return "已暂停"
+        case .error: return "出错"
+        case .done: return "已完成"
+        }
+    }
+
+    func displayLabel(_ text: String) -> String {
+        if self != .idle && BuddyState(label: text) == self { return word }
+        switch text {
+        case "No microphone audio": return "未收到麦克风音频"
+        case "Microphone unavailable": return "麦克风不可用"
+        case "Microphone stopped: Live is off": return "麦克风已停止，实时模式已关闭"
+        case "Microphone stopped: no sound": return "未检测到声音，麦克风已停止"
+        default: return text
         }
     }
 

@@ -19,16 +19,16 @@ struct ShortcutRecorder: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 6) {
-                Keycap(text: recording ? "Press keys" : current?.display ?? "None")
-                Button(recording ? "Cancel" : "Change") { recording ? stop() : start() }
+                Keycap(text: recording ? "按下快捷键" : current?.display ?? "未设置")
+                Button(recording ? "取消" : "更改") { recording ? stop() : start() }
                 if clearable, current != nil, !recording {
-                    Button("Remove") {
+                    Button("移除") {
                         problem = nil
                         onSet(nil)
                     }
                 }
             }
-            if let p = problem ?? current.flatMap({ ShortcutRules.conflict($0, others: others.compactMap { $0 }) }) {
+            if let p = problem ?? current.flatMap({ ShortcutRules.conflict($0, others: others.compactMap { $0 }, simplifiedChinese: true) }) {
                 Text(p.message).font(T.caption).foregroundStyle(p.blocking ? P.cutaway : P.hold)
                     .multilineTextAlignment(.trailing).frame(maxWidth: 280, alignment: .trailing)
             }
@@ -45,7 +45,7 @@ struct ShortcutRecorder: View {
                 stop()
                 return nil
             }
-            let c = ShortcutRules.conflict(s, others: others.compactMap { $0 })
+            let c = ShortcutRules.conflict(s, others: others.compactMap { $0 }, simplifiedChinese: true)
             problem = c
             if !(c?.blocking ?? false) { onSet(s) }
             stop()

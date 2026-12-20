@@ -138,7 +138,7 @@ public final class BuddyModel: ObservableObject {
         labelText = text ?? s.word
         if changed {
             lastStateChange = Self.now
-            Announcer.shared.announce("Freefall is \(labelText.isEmpty ? "idle" : labelText)")
+            Announcer.shared.announce("Freefall：\(labelText.isEmpty ? "空闲" : s.displayLabel(labelText))")
         }
         errorStart = s == .error ? Self.now : nil
         if s == .done { burstStart = Self.now }

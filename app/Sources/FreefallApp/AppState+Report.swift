@@ -44,7 +44,7 @@ extension AppState {
     }
 
     func copyReport() {
-        answerNote = pasteboard.write(diagnosticReport()) ? "Report copied" : "Could not copy"
+        answerNote = pasteboard.write(diagnosticReport()) ? "已复制诊断报告" : "无法复制"
     }
 
     static func macModel() -> String {

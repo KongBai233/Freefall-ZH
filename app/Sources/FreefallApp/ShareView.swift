@@ -21,27 +21,27 @@ struct ShareConsent: View {
             }
             if state.captureMode == .app {
                 HStack(spacing: 8) {
-                    Text("App to share").font(T.callout).foregroundStyle(P.ink2)
+                    Text("要共享的应用").font(T.callout).foregroundStyle(P.ink2)
                     Picker("", selection: $state.privateApp) {
-                        Text("Pick an app").tag("")
+                        Text("选择应用").tag("")
                         ForEach(apps, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden().frame(width: 200)
-                    .accessibilityLabel("App to share in Private mode")
+                    .accessibilityLabel("隐私模式下共享的应用")
                 }
                 .padding(.bottom, 6)
                 Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
             } else {
-                Text(Disclosure.privateModeHint).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
+                Text(Disclosure.chinesePrivateModeHint).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
             }
             HStack(spacing: 10) {
-                Button("I understand") {
+                Button("我已了解并同意") {
                     state.acceptDisclosure()
                     accepted()
                 }
                 .buttonStyle(PrimaryButton())
                 .disabled(state.captureMode == .app && state.sharedApp == nil)
-                Button(state.captureMode == .screen ? "Use Private mode instead" : "Share the whole screen") {
+                Button(state.captureMode == .screen ? "改用隐私模式" : "共享整个屏幕") {
                     state.captureMode = state.captureMode == .screen ? .app : .screen
                 }
                 .buttonStyle(LinkButton())
@@ -61,7 +61,7 @@ struct DisclosureView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 DropMark(size: 28)
-                Text("Before Freefall starts").font(T.title).foregroundStyle(P.ink)
+                Text("开始使用 Freefall 前").font(T.title).foregroundStyle(P.ink)
             }
             .padding(.bottom, 14)
             ShareConsent(state: state, accepted: done)

@@ -1,10 +1,14 @@
-<h1 align="center">
+<h1 align="center">Freefall 中文增强版</h1>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/freefall-logo-light.png">
-    <img src="assets/freefall-logo-light.png" alt="Freefall" width="320">
+    <img src="assets/freefall-logo-light.png" alt="Freefall 中文增强版" width="320">
   </picture>
-</h1>
+</p>
+
+> **中文增强说明**：这是基于 [Freefall](https://github.com/walidboulanouar/freefall) `v0.3.0`（提交 `8fc22dd0255aebf05d1aa777dd2920ebdcdd472a`）的非官方中文增强分支，遵循原仓库的 [MIT 许可](LICENSE)，原版权与贡献者信息保留在许可文件及 Git 历史中。本分支增加中文界面、中文即时口令、外部 MCP 工具接入、本地定时任务及配套测试。下面的原始文档、下载链接与项目致谢仍归上游 Freefall 项目。
 
 <p align="center">
   <a href="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml"><img src="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>

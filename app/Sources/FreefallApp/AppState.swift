@@ -144,7 +144,7 @@ final class AppState: ObservableObject {
                 active.close()
                 session = nil
                 status = .off
-                cancelFirstLook("Stopped: the mode changed.")
+                cancelFirstLook("已停止，因为操作模式已更改。")
                 // Live sends no request that would reconnect: without a new
                 // session its open mic would stream to nothing.
                 if live { connect() }
@@ -279,7 +279,7 @@ final class AppState: ObservableObject {
     /// "Play a test reply" (onboarding and Settings > Voice): one fixed line in
     /// the picked voice. No microphone, no brain. The cloud voice sends only
     /// this line to OpenAI, and only with its key saved; otherwise it plays on this Mac.
-    static let testReplyText = "Hi, I'm Freefall. Hold the talk keys and tell me what to do."
+    static let testReplyText = "你好，我是 Freefall。按住说话快捷键，告诉我你想做什么。"
     var testVoice: SpeechEngine?
 
     func playTestReply(_ text: String = AppState.testReplyText) {
@@ -529,7 +529,7 @@ final class AppState: ObservableObject {
             d.set(consent.stored, forKey: "disclosureRecipients")
             d.removeObject(forKey: "disclosureAccepted")
         }
-        if talkMoved { talkMovedNote = SystemShortcuts.movedNote() }
+        if talkMoved { talkMovedNote = SystemShortcuts.movedNote(simplifiedChinese: true) }
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
@@ -619,7 +619,7 @@ final class AppState: ObservableObject {
     }
 
     var disclosureText: String {
-        Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled)
+        Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled, simplifiedChinese: true)
     }
 
     /// The app Private mode shares, nil when none is picked.
@@ -632,7 +632,7 @@ final class AppState: ObservableObject {
     /// The streaming indicator line, while connected.
     var sendingText: String {
         Disclosure.indicator(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
-                             active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal)
+                             active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal, simplifiedChinese: true)
     }
 
     /// Apps Private mode can share: running apps with a Dock icon, not Freefall.
@@ -666,12 +666,12 @@ final class AppState: ObservableObject {
     /// Shown under the disclosure when it comes back: the companies added
     /// since the user last agreed (nil on the first run).
     var disclosureNewLine: String? {
-        consent.accepted == nil ? nil : Disclosure.newRecipientsLine(consent.unaccepted(shownRecipients))
+        consent.accepted == nil ? nil : Disclosure.newRecipientsLine(consent.unaccepted(shownRecipients), simplifiedChinese: true)
     }
 
     var menuBarTitle: String {
         Disclosure.menuBarTitle(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
-                                active: menuBarActivity.isActive)
+                                active: menuBarActivity.isActive, simplifiedChinese: true)
     }
 
     /// What the session gets: Demo forces dry run whatever the mode switch says.
@@ -700,7 +700,7 @@ final class AppState: ObservableObject {
         let permissions = currentPermissions()
         recordStatus(permissions)
         guard !quietSessions else { return nil }
-        return InputReadiness.blocking(permissions, for: input)
+        return InputReadiness.blocking(permissions, for: input, simplifiedChinese: true)
     }
 
     /// The grants macOS reports, plus whether this session's capture just
@@ -725,7 +725,7 @@ final class AppState: ObservableObject {
     var missingKey: String? {
         let p = BrainLaunch.provider(named: provider)
         guard let account = p.keyAccount, !KeychainStore.has(account: account) else { return nil }
-        return "\(p.name) needs a key. Paste it in Settings > Models."
+        return "\(p.name) 需要密钥。请在「设置 → 模型」中粘贴密钥。"
     }
 
     var current: TaskRecord? { tasks.first { $0.state == "active" } }
@@ -756,7 +756,7 @@ final class AppState: ObservableObject {
             return
         }
         guard let url = BrainLaunch.sessionURL(brainURL) else {
-            let why = "Enter a valid ws:// or wss:// address in Settings > Brain."
+            let why = "请在「设置 → 后端」输入有效的 ws:// 或 wss:// 地址。"
             status = .unreachable(why)
             brainNote = why
             failPending(why)
@@ -766,7 +766,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending("The first look needs Freefall to start its own brain on this Mac (Settings > Brain).")
+            failPending("首次演示需要在本机自动启动后端，请在「设置 → 后端」中开启。")
             return
         }
         status = .connecting
@@ -775,7 +775,7 @@ final class AppState: ObservableObject {
             openSession(at: url)
             return
         }
-        brainNote = brain.running ? nil : "Starting the brain"
+        brainNote = brain.running ? nil : "正在启动后端"
         ensureBrain(url.absoluteString) { [weak self] outcome in
             // A newer connect() owns the session now; this completion is stale.
             guard let self, self.connectionAttempt == attempt else { return }
@@ -822,7 +822,7 @@ final class AppState: ObservableObject {
     private func endLiveWithoutSession() {
         guard live else { return }
         endLive(notify: false)
-        overlay.model.showError("No brain to talk to: Live is off")
+        overlay.model.showError("无法连接后端，已关闭实时模式")
     }
 
     /// A key or the model changed: restart the brain we started so it picks them up.
@@ -976,7 +976,7 @@ final class AppState: ObservableObject {
             queued.forEach { self.session?.sendText($0.text, replay: $0.replay) }
             if self.reconnectAttempt > 0 {  // back after a drop: say so
                 self.reconnectAttempt = 0
-                self.notify(.reconnected, state: .done)
+                self.notify(.chineseReconnected, state: .done)
             }
             // A reconnect keeps Live on, unless the voice now stays on this Mac.
             if self.live && !self.voiceKeptLocal && !self.voiceStaysLocal {
@@ -1062,7 +1062,7 @@ final class AppState: ObservableObject {
     /// the picked model, or the scripted Demo model when no key is set.
     func runDemo() {
         if let missing = missingKey {
-            demo = .failed(missing + " Or go back and pick the Demo model.")
+            demo = .failed(missing + " 也可以返回并选择演示模型。")
             return
         }
         demo = .running
@@ -1079,6 +1079,7 @@ final class AppState: ObservableObject {
     /// works with no model key and makes no network call.
     var demoInstant = false
     static let instantDemoText = "scroll down"
+    static let instantDemoLabel = "向下滚动"
 
     func runInstantDemo() {
         demo = .running
@@ -1158,7 +1159,7 @@ final class AppState: ObservableObject {
             guard t.task_id == firstLookTaskID, t.state == "done" || t.state == "stopped" else { return }
             firstLookMS = firstLookStarted.map { Int(((audioClock() - $0) * 1000).rounded()) }
             firstLookState = t.state == "done" ? .done(planned: 0, said: "")
-                : .failed(t.notes?.last ?? "The first look stopped before it finished.")
+                : .failed(t.notes?.last ?? "首次演示尚未完成就停止了。")
             endFirstLook()
             return
         }
@@ -1168,7 +1169,7 @@ final class AppState: ObservableObject {
         let key = TaskBook.run(session: brainSession, task: t.task_id)
         let planned = tasks.first { $0.run == key }?.steps.count ?? 0
         demo = t.state == "done" ? .done(planned: planned, said: demoSaid)
-            : .failed(t.notes?.last ?? "The dry run stopped before it finished.")
+            : .failed(t.notes?.last ?? "试运行尚未完成就停止了。")
         forcedMode = nil
         connect()
     }
@@ -1176,7 +1177,7 @@ final class AppState: ObservableObject {
     func stop() {
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
-        cancelFirstLook("Stopped before it finished.")
+        cancelFirstLook("任务尚未完成就停止了。")
     }
 
     /// Ends a first look that did not finish (Stop, a mode change).
@@ -1305,7 +1306,7 @@ final class AppState: ObservableObject {
         // this Mac (the brain refuses it too), before asking for any consent.
         if voiceKeptLocal || voiceStaysLocal {
             wantsLive = false
-            notify(.liveRefused(model: LocalSpeechModel.named(speechModel), whisperServer: voiceLocal), state: .error)
+            notify(.liveRefused(model: LocalSpeechModel.named(speechModel), whisperServer: voiceLocal, simplifiedChinese: true), state: .error)
             return
         }
         // The Live model's company must be in what the user accepted; if it
@@ -1325,7 +1326,7 @@ final class AppState: ObservableObject {
             return
         }
         live = true
-        liveDetail = "Starting"
+        liveDetail = "正在启动"
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
         overlay.model.set(state: .listening)
     }
@@ -1419,10 +1420,10 @@ final class AppState: ObservableObject {
         reconnectAttempt += 1
         guard let delay = reconnectPolicy.delay(before: reconnectAttempt) else {
             reconnectAttempt = 0
-            notify(.gaveUp(reason: why, tries: reconnectPolicy.tries), state: .error)
+            notify(.gaveUp(reason: why, tries: reconnectPolicy.tries, simplifiedChinese: true), state: .error)
             return
         }
-        notify(.reconnecting(reason: why, attempt: reconnectAttempt, of: reconnectPolicy.tries), state: .error)
+        notify(.reconnecting(reason: why, attempt: reconnectAttempt, of: reconnectPolicy.tries, simplifiedChinese: true), state: .error)
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.reconnectAttempt > 0 else { return }
             self.connect()
@@ -1438,7 +1439,7 @@ final class AppState: ObservableObject {
 
     func copyAnswer() {
         guard let answer else { return }
-        answerNote = AnswerActions.copy(answer, to: pasteboard) ? "Copied" : "Could not copy"
+        answerNote = AnswerActions.copy(answer, to: pasteboard) ? "已复制" : "无法复制"
     }
 
     /// Type the answer into the focused field of the app the user was in.
@@ -1448,14 +1449,14 @@ final class AppState: ObservableObject {
     func insertAnswer(after delay: TimeInterval = 0.35) {
         guard let answer else { return }
         guard let session, status == .connected else {
-            answerNote = "Not connected to the brain."
+            answerNote = "尚未连接到后端。"
             return
         }
         NSApp.deactivate()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.session === session else { return }
             self.insertPending = session.insertAnswer(answer)
-            self.answerNote = self.insertPending ? "Inserting" : "Nothing to insert"
+            self.answerNote = self.insertPending ? "正在插入" : "没有可插入的内容"
         }
     }
 
@@ -1465,7 +1466,7 @@ final class AppState: ObservableObject {
     func insertFinished(ok: Bool, dryRun: Bool) {
         guard insertPending else { return }
         insertPending = false
-        answerNote = !ok ? "Insert did not run" : dryRun ? "Dry run: planned, nothing typed" : "Inserted"
+        answerNote = !ok ? "未能插入" : dryRun ? "试运行已规划插入步骤，未输入文字" : "已插入"
     }
 
     /// Task ids of this session already in memory (ids restart per brain session).
@@ -1522,28 +1523,28 @@ final class AppState: ObservableObject {
 }
 
 extension Step {
-    /// Plain words for a command line ("click 712 116" -> "Clicked").
+    /// Plain words for a command line ("click 712 116" -> "已点击").
     static func words(for line: String) -> String {
         guard let c = CommandParser.parse(line)?.command else { return line }
         switch c {
-        case .type(let t): return "Typed \"\(t)\""
-        case .click: return "Clicked"
-        case .double: return "Double-clicked"
-        case .press(let k): return "Pressed \(k.joined(separator: "+"))"
-        case .scroll: return "Scrolled"
-        case .drag: return "Dragged"
-        case .move: return "Moved"
-        case .wait(let ms): return "Waited \(ms) ms"
-        case .say(let t): return "Said \"\(t)\""
-        case .done(let t): return t.isEmpty ? "Done" : t
-        case .inspect: return "Looked closer"
-        case .pressElement: return "Pressed"
-        case .typeElement(_, let t): return "Typed \"\(t)\""
-        case .focusElement: return "Focused"
-        case .open(let name): return "Opened \(name)"
-        case .pointAt(_, _, let l), .pointElement(_, let l): return l.isEmpty ? "Pointed" : "Pointed at \"\(l)\""
+        case .type(let t): return "输入了「\(t)」"
+        case .click: return "已点击"
+        case .double: return "已双击"
+        case .press(let k): return "按下 \(k.joined(separator: "+"))"
+        case .scroll: return "已滚动"
+        case .drag: return "已拖动"
+        case .move: return "已移动"
+        case .wait(let ms): return "等待了 \(ms) 毫秒"
+        case .say(let t): return "说了「\(t)」"
+        case .done(let t): return t.isEmpty ? "已完成" : t
+        case .inspect: return "已查看细节"
+        case .pressElement: return "已按下"
+        case .typeElement(_, let t): return "输入了「\(t)」"
+        case .focusElement: return "已聚焦"
+        case .open(let name): return "打开了 \(name)"
+        case .pointAt(_, _, let l), .pointElement(_, let l): return l.isEmpty ? "已指向目标" : "指向了「\(l)」"
         case .draw(let d): return DrawWords.done(d)
-        case .clearInk: return "Cleared the drawings"
+        case .clearInk: return "已清除标注"
         default: return line
         }
     }

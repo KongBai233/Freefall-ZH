@@ -988,6 +988,11 @@ class Session:
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
+        mcp_client = None
+        if getattr(cfg, "mcp_servers", None) and not guide:
+            from ..mcp.client import MCPClientManager
+
+            mcp_client = MCPClientManager.from_config(cfg)
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
             decider=decision,
@@ -995,9 +1000,10 @@ class Session:
             executor=sink,
             clock=self.clock,
             tasks=self.tasks,
-            gate=WireGate(self, decision),
+            gate=WireGate(self, decision, mcp_read_only=mcp_client.is_read_only if mcp_client else None),
             printer=lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
+            mcp_client=mcp_client,
             elements=self.elements if self.target_app and not self.local else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
             telemetry=self.telemetry,

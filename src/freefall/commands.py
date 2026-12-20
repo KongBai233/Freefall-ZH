@@ -34,6 +34,7 @@ not start with a verb are ignored (kept in `LineParser.prose`).
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Union
@@ -65,6 +66,7 @@ VERBS = {
     "open",
     "ink",
     "copy",
+    "mcp",
 } | INK_VERBS
 VERB_ALIASES = {
     "doubleclick": "double",
@@ -85,7 +87,7 @@ VERB_ALIASES = {
 # Element commands (internal verbs; the wire line is `press #N`, `type #N "..."`,
 # `focus #N`). They act on an accessibility element by its id in the table.
 ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
-MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy"} | ELEMENT_VERBS
+MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy", "mcp"} | ELEMENT_VERBS
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
 # Mouse drawing in one turn, enforced by the brain where lines run (not only
 # said in the prompt): at most this many strokes (a `drag` line, or a `hold
@@ -115,7 +117,9 @@ MAX_POINT_CHARS = 200
 MAX_OPEN_CHARS = 200
 MAX_LABEL_CHARS = 120
 MAX_ELEMENT_ID = 100_000
+MAX_MCP_JSON_CHARS = 4_000
 _ELEMENT = re.compile(r"#(\d{1,6})\b(.*)$", re.S)
+_MCP_LINE = re.compile(r"^([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{1,64})(?:\s+(.*))?$", re.S)
 
 
 def quote(text: str) -> str:
@@ -413,6 +417,27 @@ def parse_line(
 
     if verb in INK_VERBS:
         return draw.parse(verb, verb_word, rest, raw, index, in_bounds, (width, height), elements, Command)
+
+    if verb == "mcp":
+        mm = _MCP_LINE.match(rest)
+        if not mm:
+            if verb_word[0].isupper():
+                return None
+            return bad("mcp needs SERVER.TOOL [JSON_OBJECT]")
+        server_name, tool_name = mm.group(1), mm.group(2)
+        raw_args = (mm.group(3) or "").strip()
+        if not raw_args:
+            args_obj: dict[str, Any] = {}
+        else:
+            if len(raw_args) > MAX_MCP_JSON_CHARS:
+                return bad(f"mcp JSON arguments exceed {MAX_MCP_JSON_CHARS} characters")
+            try:
+                args_obj = json.loads(raw_args)
+            except json.JSONDecodeError:
+                return bad("mcp arguments must be a valid JSON object")
+            if not isinstance(args_obj, dict):
+                return bad("mcp arguments must be a JSON object")
+        return Command("mcp", {"server": server_name, "tool": tool_name, "arguments": args_obj}, raw, index)
 
     if verb in STRING_VERBS:
         quoted = len(rest) >= 2 and rest[0] in "\"'" and rest[-1] == rest[0]

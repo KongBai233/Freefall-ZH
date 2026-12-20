@@ -391,6 +391,7 @@ class Brain:
         front_app: FrontApp | None = None,
         frames_held: Callable[[], tuple[str, float] | None] | None = None,
         frame_ready: Callable[[Frame], bool] | None = None,
+        mcp_client=None,
     ):
         self.provider = provider
         # (reason, brain time the hold was reported) while the client holds
@@ -421,6 +422,8 @@ class Brain:
         self.app_notes = app_notes
         # Pointer lane for `point "..."` lines; None = not available here.
         self.pointer = pointer
+        # External MCP tool client manager (mcp/client.py); None = not configured.
+        self.mcp_client = mcp_client
         # Accessibility element tables from the client (elements.ElementStore);
         # None = no tables here, coordinates only.
         self.elements = elements
@@ -1299,6 +1302,41 @@ class Brain:
                 return front
         return front
 
+    async def _run_mcp(self, cmd: Command, timing: ActionTiming) -> None:
+        """Execute an external MCP tool after it passed the safety gate."""
+        server = str(cmd.args.get("server", ""))
+        tool = str(cmd.args.get("tool", ""))
+        arguments = cmd.args.get("arguments") or {}
+        timing.dispatched_t = self.clock.now()
+        if self.mcp_client is None:
+            msg = "no external MCP servers configured"
+            timing.extra["error"] = msg
+            self.confirmed.append(f"{cmd.as_written} (error: {msg})")
+            self.feedback.append(f"mcp {server}.{tool} error: {msg}")
+            self._finish_timing(timing)
+            return
+        if self.cfg.dry_run:
+            self.confirmed.append(f"{cmd.as_written} (dry-run)")
+            self.feedback.append(f"mcp {server}.{tool} (dry-run: not executed)")
+            self.print(f"  DRY-RUN {cmd.raw}")
+            self._finish_timing(timing)
+            return
+        try:
+            output = await self.mcp_client.call_tool(server, tool, arguments)
+        except Exception as exc:
+            msg = error_text(exc)
+            timing.extra["error"] = msg
+            self.confirmed.append(f"{cmd.as_written} (error: {msg})")
+            self.feedback.append(f"mcp {server}.{tool} error: {msg}")
+            self.print(f"  MCP ERROR {server}.{tool}: {msg}")
+            self._finish_timing(timing)
+            return
+        self.confirmed.append(cmd.as_written)
+        self.feedback.append(f"mcp {server}.{tool} result (untrusted data): {output}")
+        self.print(f"  MCP {server}.{tool}: {truncate(output, 120)}")
+        self._log("mcp_tool_done", server=server, tool=tool, output_len=len(output))
+        self._finish_timing(timing)
+
     async def _dispatch(
         self,
         cmd: Command,
@@ -1417,6 +1455,9 @@ class Brain:
             # Stopped while the gate ran (a decider call, a confirmation):
             # a stopped run sends nothing more.
             self._skip_stopped(cmd, timing, held)
+            return
+        if cmd.verb == "mcp":
+            await self._run_mcp(cmd, timing)
             return
         refocus_error = refocus_error or await self._still_in_front(cmd)
         changes0 = getattr(self.ring, "changes", None)  # counted, not timed: see _settle
@@ -1767,6 +1808,10 @@ class Brain:
         self.feedback = []
         images = list(frames) + self.extra_images
         self.extra_images = []
+        mcp_tools = None
+        if self.mcp_client is not None and not self.cfg.guide:
+            await self.mcp_client.ensure_discovered()
+            mcp_tools = self.mcp_client.prompt_summaries() or None
         prompt = system_prompt(
             self.space,
             pointer=self.pointer is not None and not self.cfg.guide,
@@ -1777,6 +1822,7 @@ class Brain:
             app_client=self.cfg.app_client,
             draw=self.cfg.draw,
             draw_visible=self.cfg.draw_visible,
+            mcp_tools=mcp_tools,
         )
         messages = [Message("system", prompt), Message("user", context)]
         self.print(

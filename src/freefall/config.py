@@ -123,6 +123,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Sent as-is to OpenAI-compatible servers: on a paid endpoint a higher
         # effort bills more reasoning tokens, so a cloned repo may not raise it.
         "reasoning_effort",
+        # External MCP servers spawn subprocesses or call HTTP endpoints:
+        # never trusted from a cloned repo's ./freefall.toml.
+        "mcp_servers",
     }
 )
 
@@ -294,6 +297,9 @@ class Config:
     # client can turn them off per session (session.create `app_notes: false`).
     app_notes: bool = True
 
+    # External MCP servers configured in ~/.config/freefall/config.toml (never ./freefall.toml).
+    mcp_servers: dict[str, dict[str, Any]] = field(default_factory=dict)
+
     key_envs: dict[str, list[str]] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_KEY_ENVS.items()})
     base_urls: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_BASE_URLS))
 
@@ -412,6 +418,21 @@ def _checked_ollama(value: Any) -> dict[str, Any]:
     return dict(value)
 
 
+def _checked_mcp_servers(value: Any) -> dict[str, dict[str, Any]]:
+    """[mcp_servers.<name>] tables: validate each server without starting it."""
+    if not isinstance(value, dict):
+        raise ValueError(f"config 'mcp_servers' must be a table, got {value!r}")
+    from .mcp.client import MAX_MCP_SERVERS, MCPServerConfig
+
+    if len(value) > MAX_MCP_SERVERS:
+        raise ValueError(f"config 'mcp_servers' supports at most {MAX_MCP_SERVERS} servers")
+    out: dict[str, dict[str, Any]] = {}
+    for name, entry in value.items():
+        MCPServerConfig.from_dict(name, entry)
+        out[name] = dict(entry)
+    return out
+
+
 INTERNAL_FIELDS = frozenset({"named", "kept_local", "provider_note"})
 
 
@@ -421,7 +442,7 @@ def _apply(cfg: Config, data: dict[str, Any]) -> set[str]:
     applied = set()
     for key, value in data.items():
         key = key.replace("-", "_")
-        if key in names or key in ("keys", "ollama"):
+        if key in names or key in ("keys", "ollama", "mcp_servers"):
             applied.add(key)
         if key in ("keys", "base_urls"):
             if not isinstance(value, dict) or not all(isinstance(item, str) for item in value.values()):
@@ -433,6 +454,8 @@ def _apply(cfg: Config, data: dict[str, Any]) -> set[str]:
                 cfg.base_urls.update(value)
         elif key == "ollama":
             cfg.ollama.update(_checked_ollama(value))
+        elif key == "mcp_servers":
+            cfg.mcp_servers.update(_checked_mcp_servers(value))
         elif key in names:
             setattr(cfg, key, _checked(key, getattr(cfg, key), value))
     return applied

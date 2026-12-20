@@ -22,40 +22,40 @@ import Testing
     @Test func aSpeechModelIsNamedInsteadOfTheSwitch() {
         for brain in [nil, false, true] as [Bool?] {
             let said = refused(model: "whisper:small", brain: brain)
-            #expect(said.short == "Whisper Small is picked: Live is off")
-            #expect(said.full.contains("Settings > Voice > Speech recognition") && said.full.contains("Cloud"))
-            #expect(!said.full.contains("Voice stays on this Mac"))  // that switch is off already
+            #expect(said.short == "本机语音模型正在使用，实时模式已关闭")
+            #expect(said.full.contains("设置 → 语音 → 语音识别") && said.full.contains("云端") && said.full.contains("Whisper Small"))
+            #expect(!said.full.contains("语音留在本机"))  // that switch is off already
             // A brain someone else started ignores the picked model: no promise about where the voice goes.
-            #expect(!said.full.contains("on this Mac"))
+            #expect(!said.full.contains("语音会留在本机"))
         }
     }
 
     @Test func theSwitchIsNamedWhenItIsOn() {
         let said = refused(voiceLocal: true, brain: true)
-        #expect(said.short == "Voice stays on this Mac: Live is off")
-        #expect(said.full.contains("turn off Voice stays on this Mac") && !said.full.contains("Speech recognition"))
+        #expect(said.short == "语音留在本机，实时模式已关闭")
+        #expect(said.full.contains("关闭「语音留在本机」") && !said.full.contains("语音识别"))
     }
 
     /// Changing only one of them would leave Live refused.
     @Test func bothAreNamedWhenBothAreOn() {
         let said = refused(model: "parakeet:v3", voiceLocal: true)
-        #expect(said.short == "Parakeet v3 is picked: Live is off")
-        #expect(said.full.contains("Cloud") && said.full.contains("turn off Voice stays on this Mac"))
+        #expect(said.short == "本机语音模型正在使用，实时模式已关闭")
+        #expect(said.full.contains("云端") && said.full.contains("关闭「语音留在本机」"))
     }
 
     /// Both settings are off and the connected brain keeps the voice here by
     /// its own choice: no setting in the app to send the user to.
     @Test func theBrainIsNamedWhenNoSettingHereKeepsTheVoice() {
         let said = refused(brain: true)
-        #expect(said.short == "The brain keeps voice local: Live is off")
+        #expect(said.short == "后端在本机处理语音，实时模式已关闭")
         #expect(said.full.contains("--stt") && said.full.contains("config.toml"))
-        #expect(!said.full.contains("turn off") && !said.full.contains("choose Cloud"))
+        #expect(!said.full.contains("关闭「语音留在本机」") && !said.full.contains("选择「云端」"))
     }
 
     @Test func onboardingSaysASpeechModelKeepsLiveOff() {
         let state = onboardingState()
-        #expect(!OnboardingView(state: state, flow: .walked(to: .voice)).speechNote.contains("Live"))
+        #expect(!OnboardingView(state: state, flow: .walked(to: .voice)).speechNote.contains("实时模式"))
         state.speechModel = "whisper:small"
-        #expect(OnboardingView(state: state, flow: .walked(to: .voice)).speechNote.contains("Live mode stays off"))
+        #expect(OnboardingView(state: state, flow: .walked(to: .voice)).speechNote.contains("实时模式不可用"))
     }
 }

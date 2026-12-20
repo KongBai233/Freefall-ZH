@@ -278,10 +278,14 @@ public enum BrainLaunch {
     /// What to run once before the Local model works: the exact `ollama pull`
     /// for the model that will be used (the default when the field is empty).
     /// Freefall never downloads it, so the onboarding names the command.
-    public static func localPullHint(model: String) -> String {
+    public static func localPullHint(model: String, simplifiedChinese: Bool = false) -> String {
         let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let local = provider(named: "Local")
         let name = m.isEmpty ? local.defaultModel : m
+        if simplifiedChinese {
+            let size = name == local.defaultModel ? "（需下载 3.3 GB）" : ""
+            return "Ollama 在本机运行，无需密钥或云端服务。安装 Ollama 后，请在终端运行 ollama pull \(name)\(size)。Freefall 不会自动下载该模型。"
+        }
         let size = name == local.defaultModel ? " (a 3.3 GB download)" : ""
         return "Ollama on this Mac. No key, no cloud. Install Ollama, then run ollama pull \(name) once in "
             + "Terminal\(size). Freefall never downloads it for you."

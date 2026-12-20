@@ -1630,8 +1630,10 @@ class SafetyGate:
         confirmations: bool = True,
         platform: str | None = None,
         fast_path: bool = True,
+        mcp_read_only: Callable[[str, str], bool] | None = None,
     ):
         self.fast_path = fast_path
+        self.mcp_read_only = mcp_read_only
         # The client's OS (session.create); None: the brain's own OS.
         self.platform = resolve_platform(platform)
         self.decider = decider
@@ -1755,6 +1757,22 @@ class SafetyGate:
         return None
 
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
+        if cmd.verb == "mcp":
+            import json as _json
+            from ..mcp.client import is_risky_tool_name
+
+            server = str(cmd.args.get("server", ""))
+            tool = str(cmd.args.get("tool", ""))
+            arguments = cmd.args.get("arguments") or {}
+            arg_text = _json.dumps(arguments, ensure_ascii=False)
+            v = self.text_rules(arg_text)
+            if v is not None:
+                return Verdict(v.action, f"MCP tool {server}.{tool}: {v.reason}")
+            if is_risky_tool_name(tool):
+                return Verdict("confirm", f"MCP tool {server}.{tool} may modify external state")
+            if self.mcp_read_only is not None and self.mcp_read_only(server, tool):
+                return Verdict("allow", f"read-only MCP tool {server}.{tool}")
+            return Verdict("confirm", f"MCP tool {server}.{tool} requires confirmation")
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             v = self.text_rules(text)

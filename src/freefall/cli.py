@@ -973,6 +973,9 @@ async def _run_async(args, cfg: Config) -> int:
     )
     capturer.start()
 
+    from .mcp.client import MCPClientManager
+
+    mcp_client = MCPClientManager.from_config(cfg)
     gate = SafetyGate(
         decider,
         threshold=cfg.risk_threshold,
@@ -982,6 +985,7 @@ async def _run_async(args, cfg: Config) -> int:
         live=live,
         confirmations=cfg.confirmations and not getattr(args, "no_confirm", False),
         fast_path=cfg.risk_fast_path,
+        mcp_read_only=mcp_client.is_read_only if mcp_client else None,
     )
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     from .act.ax import element_chain
@@ -1000,6 +1004,7 @@ async def _run_async(args, cfg: Config) -> int:
         printer=out,
         cursor=cursor_position,
         ax_chain=None if sys.platform == "win32" else element_chain,
+        mcp_client=mcp_client,
         # Keyboard lines after a terminal confirmation go back to the target
         # app first (issue #236). Live only: dry-run never asks.
         front_app=make_front_app() if live else None,
@@ -1593,6 +1598,34 @@ def build_parser() -> argparse.ArgumentParser:
     nr.add_argument("app")
     nsub.add_parser("clear", help="forget all notes for all apps")
     notes.set_defaults(func=cmd_notes)
+
+    sched = sub.add_parser("schedule", help="scheduled routines: run tasks or routines on a cron schedule")
+    sched.add_argument("--config", help="TOML config path")
+    sched.add_argument("--json", action="store_true", help="JSON output")
+    ssub = sched.add_subparsers(dest="schedule_cmd")
+    ssub.add_parser("list", help="list scheduled routines (default)")
+    sa = ssub.add_parser("add", help="add or replace a scheduled routine")
+    sa.add_argument("name", help="unique schedule name")
+    sa.add_argument("--cron", help='5-field cron expression, e.g. "0 9 * * 1-5"')
+    sa.add_argument("--every", type=int, help="interval in minutes (1..1440)")
+    sa.add_argument("--request", default="", help="task request text")
+    sa.add_argument("--routine", default="", help="saved routine name to replay")
+    sa.add_argument("--target", default="", help="optional target app name")
+    sa.add_argument("--mode", choices=["background", "dry-run"], default="background")
+    se = ssub.add_parser("enable", help="enable a schedule")
+    se.add_argument("name")
+    sd = ssub.add_parser("disable", help="disable a schedule")
+    sd.add_argument("name")
+    sr = ssub.add_parser("remove", help="delete a schedule")
+    sr.add_argument("name")
+    srun = ssub.add_parser("run", help="trigger a scheduled routine right now via the running brain")
+    srun.add_argument("name")
+    sched.set_defaults(func=cmd_schedule)
+
+    mt = sub.add_parser("mcp-tools", help="inspect configured external MCP servers and their discovered tools")
+    mt.add_argument("--config", help="TOML config path")
+    mt.add_argument("--json", action="store_true", help="JSON output")
+    mt.set_defaults(func=cmd_mcp_tools)
     return p
 
 
@@ -1611,6 +1644,137 @@ def _running_apps() -> list[tuple[str, str]]:
         if shown and url is not None:
             out.append((str(url.lastPathComponent()), str(shown)))
     return out
+
+
+def cmd_schedule(args) -> int:
+    from datetime import datetime
+    from .tasks.scheduler import CronSchedule, ScheduledJob, ScheduleError, ScheduleStore, cron_from_interval
+
+    cfg = _config_from_args(args)
+    store = ScheduleStore.in_data_dir(cfg.data_dir)
+    as_json = getattr(args, "json", False)
+    try:
+        match args.schedule_cmd or "list":
+            case "add":
+                cron_expr = args.cron
+                if args.every is not None:
+                    if cron_expr:
+                        raise ScheduleError("pass either --cron or --every, not both")
+                    cron_expr = cron_from_interval(args.every)
+                if not cron_expr:
+                    raise ScheduleError("pass --cron \"M H DOM MON DOW\" or --every MINUTES")
+                job = store.add(
+                    ScheduledJob(
+                        name=args.name,
+                        cron=cron_expr,
+                        request=args.request,
+                        target=args.target,
+                        routine_name=args.routine,
+                        mode=args.mode,
+                        enabled=True,
+                    )
+                )
+                nxt = CronSchedule.parse(job.cron).next_after(datetime.now()).isoformat(timespec="minutes")
+                if as_json:
+                    print(json.dumps({"ok": True, "schedule": job.to_dict(), "next_run": nxt}, ensure_ascii=False))
+                else:
+                    print(f"scheduled {job.name!r} ({job.cron}, mode={job.mode}); next run: {nxt}")
+            case "enable":
+                job = store.set_enabled(args.name, True)
+                print(json.dumps({"ok": True, "schedule": job.to_dict()}, ensure_ascii=False) if as_json else f"enabled {job.name!r}")
+            case "disable":
+                job = store.set_enabled(args.name, False)
+                print(json.dumps({"ok": True, "schedule": job.to_dict()}, ensure_ascii=False) if as_json else f"disabled {job.name!r}")
+            case "remove":
+                ok = store.remove(args.name)
+                if not ok:
+                    print(f"no schedule named {args.name!r}", file=sys.stderr)
+                    return 1
+                print(json.dumps({"ok": True, "removed": args.name}, ensure_ascii=False) if as_json else f"removed {args.name!r}")
+            case "run":
+                job = store.get(args.name)
+                if job is None:
+                    print(f"no schedule named {args.name!r}", file=sys.stderr)
+                    return 1
+                from .mcp import Bridge
+
+                async def _trigger():
+                    bridge = Bridge()
+                    try:
+                        return await bridge.call("run_task", text=job.task_text(), mode=job.mode)
+                    finally:
+                        await bridge.close()
+
+                res = asyncio.run(_trigger())
+                store.record_run(job.name, datetime.now(), "manual_started")
+                print(json.dumps({"ok": True, "result": res}, ensure_ascii=False) if as_json else f"started {job.name!r}: {res}")
+            case _:
+                jobs = store.list()
+                if as_json:
+                    now = datetime.now()
+                    rows = []
+                    for j in jobs:
+                        nxt = CronSchedule.parse(j.cron).next_after(now).isoformat(timespec="minutes") if j.enabled else ""
+                        rows.append({**j.to_dict(), "next_run": nxt})
+                    print(json.dumps({"ok": True, "schedules": rows}, ensure_ascii=False))
+                elif not jobs:
+                    print('no schedules yet: freefall schedule add <name> --cron "0 9 * * 1-5" --request "..."')
+                else:
+                    now = datetime.now()
+                    for j in jobs:
+                        state = "on" if j.enabled else "off"
+                        nxt = CronSchedule.parse(j.cron).next_after(now).isoformat(timespec="minutes") if j.enabled else "-"
+                        last = f"{j.last_run_at} ({j.last_status})" if j.last_run_at else "never"
+                        print(f"- {j.name} [{state}] cron={j.cron!r} mode={j.mode} next={nxt} last={last}")
+                        print(f"    task: {j.task_text()}")
+    except ScheduleError as exc:
+        if as_json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def cmd_mcp_tools(args) -> int:
+    from .mcp.client import MCPClientManager
+
+    cfg = _config_from_args(args)
+    mgr = MCPClientManager.from_config(cfg)
+    as_json = getattr(args, "json", False)
+    if mgr is None:
+        if as_json:
+            print(json.dumps({"ok": True, "servers": [], "tools": []}, ensure_ascii=False))
+        else:
+            print("no external MCP servers configured in ~/.config/freefall/config.toml ([mcp_servers.<name>])")
+        return 0
+    tools = asyncio.run(mgr.discover())
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "servers": sorted(mgr.servers),
+                    "tools": [
+                        {
+                            "server": t.server,
+                            "name": t.name,
+                            "read_only": mgr.is_read_only(t.server, t.name),
+                            "description": t.description,
+                        }
+                        for t in tools
+                    ],
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"configured MCP servers: {', '.join(sorted(mgr.servers))}")
+        if not tools:
+            print("  (no tools discovered; check server commands/URLs)")
+        for line in mgr.prompt_summaries():
+            print(" " + line)
+    return 0
 
 
 def cmd_notes(args) -> int:

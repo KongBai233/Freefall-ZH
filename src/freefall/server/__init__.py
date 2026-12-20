@@ -286,7 +286,10 @@ def ws_logger() -> logging.Logger:
 
 
 async def serve(host, port, cfg):
+    from ..tasks.scheduler import RoutineScheduler
+
     hub = Hub(cfg, owner_token=take_owner_token())
+    scheduler = RoutineScheduler(cfg, hub)
     path = socket_path(port)
     async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
         if sys.platform == "win32":
@@ -294,8 +297,11 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
+            sched_task = asyncio.create_task(scheduler.run_forever())
             try:
                 await asyncio.Future()
             finally:
+                sched_task.cancel()
+                await asyncio.gather(sched_task, return_exceptions=True)
                 # Before the control server closes: it would wait for them.
                 await hub.cancel_control()

@@ -104,8 +104,13 @@ public struct CompanionNotice: Equatable, Sendable {
     // MARK: - The connection to the brain
 
     /// Lost the connection; Freefall is trying again by itself.
-    public static func reconnecting(reason: String, attempt: Int, of total: Int) -> CompanionNotice {
+    public static func reconnecting(reason: String, attempt: Int, of total: Int, simplifiedChinese: Bool = false) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        if simplifiedChinese {
+            return CompanionNotice(short: "连接已断开，正在重连",
+                                   full: "Freefall 与后端的连接已断开" + (why.isEmpty ? "" : "（\(why)）")
+                                       + "。正在自动重连（第 \(attempt) 次，共 \(total) 次）。恢复连接前不会执行任务。")
+        }
         return CompanionNotice(
             short: "Lost the brain. Reconnecting",
             full: "Freefall lost its connection to the brain" + (why.isEmpty ? "" : " (\(why))")
@@ -117,9 +122,18 @@ public struct CompanionNotice: Equatable, Sendable {
         short: "Back online",
         full: "Freefall is connected to the brain again. A task that was running when the connection dropped was stopped; ask again to run it.")
 
+    public static let chineseReconnected = CompanionNotice(
+        short: "已恢复连接",
+        full: "Freefall 已重新连接到后端。断开时正在执行的任务已停止，如需继续请重新发起请求。")
+
     /// Every try failed: the user decides what next.
-    public static func gaveUp(reason: String, tries: Int) -> CompanionNotice {
+    public static func gaveUp(reason: String, tries: Int, simplifiedChinese: Bool = false) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        if simplifiedChinese {
+            return CompanionNotice(short: "无法连接后端",
+                                   full: "Freefall 尝试 \(tries) 次后仍无法连接后端" + (why.isEmpty ? "" : "（\(why)）")
+                                       + "。请检查「设置 → 后端」，或重新发送请求以重试。")
+        }
         return CompanionNotice(
             short: "Can't reach the brain",
             full: "Freefall could not reach the brain after \(tries) tries" + (why.isEmpty ? "" : " (\(why))")
@@ -135,7 +149,23 @@ public struct CompanionNotice: Equatable, Sendable {
     /// on: changing only one would leave Live refused. What to do comes
     /// first, because the bubble cuts long text. For a setting it never says
     /// the voice stays here: a brain someone else started can ignore it.
-    public static func liveRefused(model: LocalSpeechModel?, whisperServer: Bool) -> CompanionNotice {
+    public static func liveRefused(model: LocalSpeechModel?, whisperServer: Bool,
+                                   simplifiedChinese: Bool = false) -> CompanionNotice {
+        if simplifiedChinese {
+            let why = "实时模式需要把语音发送给模型。"
+            if let model {
+                let action = whisperServer
+                    ? "在「设置 → 语音 → 语音识别」选择「云端」，并关闭「语音留在本机」。"
+                    : "在「设置 → 语音 → 语音识别」中，将 \(model.name) 改为「云端」。"
+                return CompanionNotice(short: "本机语音模型正在使用，实时模式已关闭", full: action + why)
+            }
+            if whisperServer {
+                return CompanionNotice(short: "语音留在本机，实时模式已关闭",
+                                       full: "要使用实时模式，请在「设置 → 语音」关闭「语音留在本机」。" + why)
+            }
+            return CompanionNotice(short: "后端在本机处理语音，实时模式已关闭",
+                                   full: "要使用实时模式，请通过 --stt 为后端选择云端语音识别，或在 ~/.config/freefall/config.toml 中设置 stt。刚修改语音设置时，请稍后重试。")
+        }
         let why = " Live streams your voice to its model."
         if let model {
             return CompanionNotice(

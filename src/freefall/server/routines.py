@@ -41,13 +41,19 @@ def catalog(data: dict) -> dict[str, Routine]:
 
 
 def match(routines: dict[str, Routine], text: str, *, exact: bool = False) -> Routine | None:
-    verb, _, name = _key(text).partition(" ")
-    if verb != "run":
+    keyed = _key(text)
+    if keyed.startswith("运行"):
+        name = keyed[2:].strip()
+    else:
+        verb, _, name = keyed.partition(" ")
+        if verb != "run":
+            return None
+    if not name:
         return None
     # Speech transcription often adds a final period. Prefer the exact name.
     if exact or name in routines:
         return routines.get(name)
-    return routines.get(name.removesuffix("."))
+    return routines.get(name.removesuffix(".").removesuffix("。"))
 
 
 async def replay(brain, routine: Routine) -> RunResult | None:

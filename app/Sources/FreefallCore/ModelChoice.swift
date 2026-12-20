@@ -37,20 +37,25 @@ public enum ModelChoice {
     /// A Codex CLI signed in with ChatGPT comes first (no key to paste), then
     /// a provider whose key is already saved, then Settings.
     public static func offer(provider name: String, chatgpt: ChatGPTPlan.SignIn,
-                             keySaved: (String) -> Bool) -> Offer? {
+                             simplifiedChinese: Bool = false, keySaved: (String) -> Bool) -> Offer? {
         guard needsRealModel(provider: name, keySaved: keySaved) else { return nil }
         let p = BrainLaunch.provider(named: name)
-        let why = p.scripted ? demoNotice : "\(p.name) needs a key before it can work."
+        let why = simplifiedChinese
+            ? (p.scripted ? "当前使用演示模型。它会展示计划和操作位置，但不会点击或输入。请切换模型以执行任务。"
+                          : "\(p.name) 需要配置密钥才能执行任务。")
+            : (p.scripted ? demoNotice : "\(p.name) needs a key before it can work.")
         if chatgpt.usable {
-            return Offer(provider: ChatGPTPlan.providerName, title: "Use my ChatGPT plan",
-                         note: why + " You are signed in to ChatGPT in the Codex CLI, so Freefall can use that plan with no API key.")
+            return Offer(provider: ChatGPTPlan.providerName, title: simplifiedChinese ? "使用我的 ChatGPT 订阅" : "Use my ChatGPT plan",
+                         note: why + (simplifiedChinese ? "你已在 Codex 中登录 ChatGPT，可以直接使用订阅，无需 API 密钥。"
+                                                        : " You are signed in to ChatGPT in the Codex CLI, so Freefall can use that plan with no API key."))
         }
         if let ready = BrainLaunch.providers.first(where: { q in q.keyAccount.map(keySaved) ?? false }) {
-            return Offer(provider: ready.name, title: "Use \(ready.name)",
-                         note: why + " Your \(ready.name) key is already saved.")
+            return Offer(provider: ready.name, title: simplifiedChinese ? "使用 \(ready.name)" : "Use \(ready.name)",
+                         note: why + (simplifiedChinese ? "你的 \(ready.name) 密钥已保存。" : " Your \(ready.name) key is already saved."))
         }
-        return Offer(provider: nil, title: "Pick a real model",
-                     note: why + (p.scripted ? "" : " Paste it in Settings > Models, or pick another model."))
+        return Offer(provider: nil, title: simplifiedChinese ? "选择模型" : "Pick a real model",
+                     note: why + (p.scripted ? "" : (simplifiedChinese ? "请在「设置 → 模型」中粘贴密钥，或选择其他模型。"
+                                                                      : " Paste it in Settings > Models, or pick another model.")))
     }
 
     /// Saving a key while the Demo model is selected selects that key's

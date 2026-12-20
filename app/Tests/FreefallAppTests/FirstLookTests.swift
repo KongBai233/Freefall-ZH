@@ -115,12 +115,12 @@ private func firstRunState() -> (AppState, () -> [String]) {
 @MainActor @Test func theAgentPageOffersItAndSaysNothingLeavesTheMac() async {
     let (s, _) = firstRunState()
     let entries = await spoken(.agent, s)
-    let look = entries.first { $0.control && $0.label == "See it work first: try scroll down" }
-    #expect(look?.hint?.contains("no model, no key and no permission") == true)
-    #expect(look?.hint?.contains("nothing leaves this Mac") == true)
+    let look = entries.first { $0.control && $0.label == "先试一试「向下滚动」" }
+    #expect(look?.hint?.contains("无需模型、密钥或权限") == true)
+    #expect(look?.hint?.contains("或向外发送数据") == true)
     s.autoStartBrain = false
     let without = await spoken(.agent, s)
-    #expect(!without.contains { $0.label.hasPrefix("See it work first") }, "not offered when it cannot start its own brain")
+    #expect(!without.contains { $0.label.hasPrefix("先试一试") }, "not offered when it cannot start its own brain")
 }
 
 /// Review of e425cd6c: after the first look the Demo brain kept running, so
@@ -156,7 +156,7 @@ private func firstRunState() -> (AppState, () -> [String]) {
     s.stop()
     #expect(!s.firstLook)
     #expect(s.forcedMode == nil)
-    #expect(s.firstLookState == .failed("Stopped before it finished."))
+    #expect(s.firstLookState == .failed("任务尚未完成就停止了。"))
 
     s.runFirstLook()
     #expect(s.firstLook)
@@ -164,7 +164,7 @@ private func firstRunState() -> (AppState, () -> [String]) {
     s.mode = s.mode == .guide ? .background : .guide
     #expect(!s.firstLook)
     #expect(s.session == nil)
-    #expect(s.firstLookState == .failed("Stopped: the mode changed."))
+    #expect(s.firstLookState == .failed("已停止，因为操作模式已更改。"))
 }
 
 @MainActor @Test func noFirstLookWithAUserRunBrain() {

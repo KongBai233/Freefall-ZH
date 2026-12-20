@@ -34,8 +34,16 @@ public enum CommandBox {
     /// shortcut, `SystemShortcuts.holds`). `registered`: false when another
     /// app already holds it. Checked every time the shortcuts are registered.
     public static func openShortcutProblem(open: Shortcut?, talk: Shortcut, stop: Shortcut?,
-                                           systemHeld: Bool, registered: Bool = true) -> String? {
+                                           systemHeld: Bool, registered: Bool = true, simplifiedChinese: Bool = false) -> String? {
         guard let open else { return nil }
+        if simplifiedChinese {
+            let fix = "请在「设置 → 快捷键 → 打开命令输入框」中更改。"
+            if open == talk { return "\(open.display) 已用于按住说话。" + fix }
+            if open == stop { return "\(open.display) 已用于停止操作。" + fix }
+            if systemHeld { return "\(open.display) 已用于切换输入法。" + fix }
+            if !registered { return "\(open.display) 已被其他应用占用。" + fix }
+            return nil
+        }
         let fix = "Pick another in Settings > Shortcuts > Open the command box."
         if open == talk { return "\(open.display) is your talk shortcut, so it cannot also open the command box. \(fix)" }
         if open == stop { return "\(open.display) is your stop shortcut, so it cannot also open the command box. \(fix)" }

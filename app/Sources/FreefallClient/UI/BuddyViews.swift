@@ -165,7 +165,7 @@ public struct LabelPill: View {
                 .frame(width: 18, height: 18)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Stop task")
+            .accessibilityLabel("停止任务")
         }
         .padding(.leading, 10)
         .padding(.trailing, 4)
@@ -173,11 +173,11 @@ public struct LabelPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Freefall, \(text)")
+        .accessibilityLabel("Freefall，\(state.displayLabel(text))")
     }
 
     @ViewBuilder var labelText: some View {
-        let t = Text(text).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
+        let t = Text(state.displayLabel(text)).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
         if state == .thinking && !Theme.Motion.reduce {
             let phase = time.truncatingRemainder(dividingBy: 1.1) / 1.1
             t.overlay(
@@ -224,15 +224,15 @@ public struct ConfirmPill: View {
                 Text("\(secs)").font(Theme.Typography.monoStrong).foregroundStyle(Theme.Palette.ink)
             }
             .frame(width: 22, height: 22)
-            Text(summary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
-            Text("in \(secs) s").font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
+            Text(displaySummary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
+            Text("\(secs) 秒后执行").font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
             Rectangle().fill(Theme.Palette.hairlineStrong).frame(width: 0.5, height: 18)
-            Button("Cancel", action: onCancel)
+            Button("取消", action: onCancel)
                 .buttonStyle(PillTextButton(color: Theme.Palette.ink, filled: true))
                 .keyboardShortcut(.cancelAction)
             // No Return shortcut: a Return still on its way from the agent's
             // own typed line must never approve. Esc still cancels.
-            Button("Now") { onApprove(Self.buttonSource()) }
+            Button("立即执行") { onApprove(Self.buttonSource()) }
                 .buttonStyle(PillTextButton(color: Theme.Palette.canopy, filled: false))
         }
         .padding(.leading, 6)
@@ -241,12 +241,25 @@ public struct ConfirmPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall wants to \(summary.lowercased()) in \(secs) seconds")
-        .accessibilityAction(named: "Cancel", onCancel)
+        .accessibilityLabel("Freefall 将在 \(secs) 秒后执行：\(displaySummary)")
+        .accessibilityAction(named: "取消", onCancel)
         .accessibilityAction(named: "Do it now") { onApprove(.accessibility) }
     }
 
     /// A click, or a key on the focused button (full keyboard access).
+    // Translate the command verb for display while preserving its complete target and arguments.
+    private var displaySummary: String {
+        let parts = summary.split(separator: " ", maxSplits: 1)
+        guard let verb = parts.first, let title = Self.confirmationVerbs[String(verb)] else { return summary }
+        return parts.count == 1 ? title : "\(title) \(parts[1])"
+    }
+
+    private static let confirmationVerbs = [
+        "click": "点击", "double": "双击", "press": "按下", "type": "输入", "open": "打开",
+        "close": "关闭", "quit": "退出", "delete": "删除", "scroll": "滚动", "drag": "拖动",
+        "hold": "按住", "release": "松开", "focus": "聚焦",
+    ]
+
     static func buttonSource() -> BuddyModel.ConfirmSource {
         switch (NSApp as NSApplication?)?.currentEvent?.type {
         case .keyDown?, .keyUp?: return .key

@@ -49,7 +49,7 @@ private func reportState(logDir: URL) -> (AppState, CapturePasteboard) {
 
     s.copyReport()
     let text = try #require(board.text)
-    #expect(s.answerNote == "Report copied")
+    #expect(s.answerNote == "已复制诊断报告")
     #expect(text.contains("Model: OpenAI / gpt-6-luna, key: saved"))
     #expect(text.contains("Last task: done, background mode, 0 steps"))
     #expect(text.contains("--- brain.log: 1 lines kept, 0 left out ---"))

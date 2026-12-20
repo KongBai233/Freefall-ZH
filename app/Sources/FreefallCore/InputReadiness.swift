@@ -122,8 +122,27 @@ public enum InputReadiness {
 
     /// The problem that stops this request, nil when it can go.
     public static func blocking(_ p: Permissions, for input: Input,
-                                controlName: String = ControlPermission.name()) -> Problem? {
-        problems(p, for: input, controlName: controlName).first
+                                controlName: String = ControlPermission.name(),
+                                simplifiedChinese: Bool = false) -> Problem? {
+        guard let problem = problems(p, for: input, controlName: controlName).first else { return nil }
+        guard simplifiedChinese else { return problem }
+        switch problem.id {
+        case "screen-recording":
+            return Problem(id: problem.id, short: "请为 Freefall 开启屏幕录制",
+                           full: "Freefall 的屏幕录制权限未开启。请前往「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」，开启 Freefall，然后退出并重新打开应用。如果权限已开启，请用 − 移除旧条目，再用 + 添加当前版本。")
+        case "accessibility":
+            let name = controlName == "Accessibility" ? "辅助功能" : "系统与应用保护覆盖"
+            return Problem(id: problem.id, short: "请为 Freefall 开启\(name)",
+                           full: "Freefall 的\(name)权限未开启，当前不会发送屏幕画面或执行点击和输入。请前往「系统设置 → 隐私与安全性 → \(name)」，开启 Freefall。如果权限已开启，请重新开关，或移除旧条目后添加当前版本。")
+        case "microphone" where p.microphone == .denied:
+            return Problem(id: problem.id, short: "请为 Freefall 开启麦克风",
+                           full: "Freefall 的麦克风权限未开启。请前往「系统设置 → 隐私与安全性 → 麦克风」开启 Freefall，也可以改用文字输入。")
+        case "microphone":
+            return Problem(id: problem.id, short: "本机限制了麦克风访问",
+                           full: "此 Mac 通过配置描述文件或屏幕使用时间限制了麦克风访问。请改用文字输入。")
+        default:
+            return problem
+        }
     }
 
     // MARK: - Status file for `freefall-client doctor`

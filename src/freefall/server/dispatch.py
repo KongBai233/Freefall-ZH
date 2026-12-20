@@ -119,7 +119,7 @@ def _reported_name(name: str) -> str:
 
 
 class WireGate(SafetyGate):
-    def __init__(self, session, decider):
+    def __init__(self, session, decider, *, mcp_read_only=None):
         self.s = session
         cfg = session.cfg
         live = session.mode != "dry-run"
@@ -137,6 +137,7 @@ class WireGate(SafetyGate):
             confirmations=getattr(session, "confirmations", True),
             platform=getattr(session, "platform", None),
             fast_path=cfg.risk_fast_path,
+            mcp_read_only=mcp_read_only,
         )
 
         self.held = session.held

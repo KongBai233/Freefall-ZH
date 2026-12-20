@@ -169,13 +169,15 @@ public enum SystemShortcuts {
     }
 
     /// Shown in the popover on the launch where a saved ⌃Space was changed.
-    public static func movedNote(from old: Shortcut = Shortcut.defaultTalk, to new: Shortcut = fallbackTalk) -> String {
-        "Your talk shortcut is now \(new.display). macOS uses \(old.display) to switch the keyboard input source on this Mac. Change it in Settings > Shortcuts."
+    public static func movedNote(from old: Shortcut = Shortcut.defaultTalk, to new: Shortcut = fallbackTalk, simplifiedChinese: Bool = false) -> String {
+        if simplifiedChinese { return "macOS 已使用 \(old.display) 切换输入法。说话快捷键已改为 \(new.display)，可在「设置 → 快捷键」中更改。" }
+        return "Your talk shortcut is now \(new.display). macOS uses \(old.display) to switch the keyboard input source on this Mac. Change it in Settings > Shortcuts."
     }
 
     /// Shown in Settings > Shortcuts and the popover when the chosen shortcut is one macOS holds.
-    public static func note(_ s: Shortcut) -> String {
-        "\(s.display) also switches the keyboard input source on this Mac. Pick another shortcut, for example \(fallbackTalk.display)."
+    public static func note(_ s: Shortcut, simplifiedChinese: Bool = false) -> String {
+        if simplifiedChinese { return "\(s.display) 也用于切换输入法。建议换一个说话快捷键，例如 \(fallbackTalk.display)。" }
+        return "\(s.display) also switches the keyboard input source on this Mac. Pick another shortcut, for example \(fallbackTalk.display)."
     }
 }
 
@@ -270,18 +272,23 @@ public enum ShortcutRules {
     }()
 
     /// Nil when `s` is fine. `other` is the other Freefall shortcut (talk vs stop).
-    public static func conflict(_ s: Shortcut, other: Shortcut? = nil) -> Conflict? {
+    public static func conflict(_ s: Shortcut, other: Shortcut? = nil, simplifiedChinese: Bool = false) -> Conflict? {
         if s.keyCode == Shortcut.escapeKeyCode {
-            return Conflict(message: "Esc is kept for stopping: Esc twice always stops everything.", blocking: true)
+            return Conflict(message: simplifiedChinese ? "Esc 已保留。连按两次 Esc 可停止所有操作。" : "Esc is kept for stopping: Esc twice always stops everything.", blocking: true)
         }
         if let other, other == s {
-            return Conflict(message: "Talk and stop need different shortcuts.", blocking: true)
+            return Conflict(message: simplifiedChinese ? "说话和停止操作需要不同的快捷键。" : "Talk and stop need different shortcuts.", blocking: true)
         }
         let strong = s.modifiers.subtracting([.shift])
         if strong.isEmpty && !s.isFunctionKey {
-            return Conflict(message: "Add ⌃, ⌥ or ⌘ so normal typing never triggers it.", blocking: true)
+            return Conflict(message: simplifiedChinese ? "请加上 ⌃、⌥ 或 ⌘，避免打字时误触。" : "Add ⌃, ⌥ or ⌘ so normal typing never triggers it.", blocking: true)
         }
         if let k = table[s] {
+            if simplifiedChinese {
+                let message = k.blocking ? "\(s.display) 已被系统或应用占用，请换一个快捷键。"
+                    : "使用多种输入法时，\(s.display) 可能会切换输入法。"
+                return Conflict(message: message, blocking: k.blocking)
+            }
             return Conflict(message: "\(s.display) is used by macOS for \(k.name).", blocking: k.blocking)
         }
         return nil
@@ -293,11 +300,11 @@ public enum ShortcutRules {
     }
 
     /// The same rules against every other Freefall shortcut (talk, stop, open).
-    public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
+    public static func conflict(_ s: Shortcut, others: [Shortcut], simplifiedChinese: Bool = false) -> Conflict? {
         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
-            return Conflict(message: "\(s.display) is already a Freefall shortcut. Each one needs its own keys.", blocking: true)
+            return Conflict(message: simplifiedChinese ? "\(s.display) 已用于 Freefall 的其他操作，请换一个快捷键。" : "\(s.display) is already a Freefall shortcut. Each one needs its own keys.", blocking: true)
         }
-        return conflict(s, other: nil)
+        return conflict(s, other: nil, simplifiedChinese: simplifiedChinese)
     }
 
     public static func allowed(_ s: Shortcut, others: [Shortcut]) -> Bool {
